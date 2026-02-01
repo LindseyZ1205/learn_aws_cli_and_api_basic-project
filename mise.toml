@@ -6,6 +6,7 @@ claude = "latest"
 python = "3.12"
 ruff = "latest"
 uv = "latest"
+aws = "latest"
 
 # === Tasks
 [tasks.venv-create]
