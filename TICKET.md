@@ -4,7 +4,7 @@
 
 Set up AWS CLI on your machine and learn the fundamental structure of AWS commands. By the end, you'll be able to run AWS CLI commands and know how to find documentation for any AWS service.
 
-Read the tutorial: [Configure AWS CLI](https://github.com/sanhehu/learn_aws_cli_and_api_basic-project/tree/01-configure-aws-cli)
+Read the tutorial: [Configure AWS CLI](https://github.com/easyscale-academy/learn_aws_cli_and_api_basic-project/tree/01-configure-aws-cli)
 
 ## Actionable Items
 
