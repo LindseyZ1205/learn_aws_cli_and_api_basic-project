@@ -1,4 +1,4 @@
-# Configure AWS CLI
+# Learn AWS Basic - Configure AWS CLI
 
 ## Objective
 
