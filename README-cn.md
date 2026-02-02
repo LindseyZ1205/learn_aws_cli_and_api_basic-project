@@ -1,408 +1,417 @@
-# 配置 AWS CLI
+# 使用 boto3 操作 IAM
 
-> 学习配置 AWS CLI 并理解 service/action/parameter 结构 — 这是你用代码管理云资源的第一步。
+> 学习用 Python SDK (boto3) 做与 AWS CLI 完全相同的事情 — 从命令行到程序化访问的进阶之路。
 
 ## 概述
 
-云服务为你提供强大的计算资源：运行程序的服务器、存储数据的硬盘、比家用网络快上千倍的网络线缆。但你如何控制这些资源？通过 API — 管理你虚拟基础设施的那双"手"。
+在上一个 mini project 中，你学会了用 AWS CLI 操作云资源。AWS CLI 是一个很棒的工具，但它是给**人**用的 — 你每次都要手动输入命令，看结果，再输入下一个命令。
 
-这个 mini project 聚焦于 AWS CLI（Command Line Interface，命令行界面），这是与 AWS 交互最通用、最与编程语言无关的方式。我们先学这个，因为 CLI 技能可以迁移到任何环境、任何编程语言、任何自动化工具。
+现在想象一个场景：公司的安全团队要求你每天检查所有 IAM users，找出那些没有启用 MFA（多因素认证）的用户，然后把名单发给安全负责人。如果用 CLI，你得：先敲命令获取所有 users，然后手动复制结果到 Excel，再一个个检查 MFA 状态，最后手动写邮件... 这太累了，而且容易出错。
+
+这就是为什么我们需要 **SDK**。
+
+SDK 是 Software Development Kit（软件开发工具包）的缩写。简单说，SDK 是给**程序**用的工具，让你在代码里调用云服务的 API。有了 SDK，你可以写一个 Python 脚本：自动获取所有 users → 筛选没有 MFA 的 → 生成报告 → 发送邮件。整个流程自动化，每天定时运行，你就可以去喝咖啡了。
+
+AWS 官方为每种主流编程语言都维护了一套 SDK。Python 的 SDK 叫做 **boto3**，它是一个可以用 `pip install boto3` 安装的 Python 库。本教程就是教你如何使用它。
 
 ## 学习目标
 
-在深入云计算之前，你需要一种可靠的方式与云服务通信。就像学开车一样 — 在你能去任何有趣的地方之前，你需要知道如何操作控制器。AWS CLI 就是你在云端的方向盘。
+很多人学编程的方式是：遇到问题 → Google 搜索 → 复制粘贴代码 → 能跑就行。这种"头痛医头"的方式效率很低，因为下次遇到新问题，你又得从头搜索。
 
-完成这个练习后，你将能够：
+我推荐一种更高效的学习方式：
 
-1. 理解什么是 API 以及为什么它对云计算很重要
-2. 用你的 credentials 配置 AWS CLI
-3. 执行基本的 IAM 命令来验证你的配置
-4. 浏览 AWS CLI 文档来找到任何你需要的命令
-5. 理解 service/action/parameter 层级结构 — 使用任何 AWS 命令的关键
-6. 使用 named profiles 安全地管理多个 AWS 账户
+**第一步：先跑通一个简单的例子。** 不要试图一开始就理解所有东西。先把代码跑起来，看到结果，建立信心。我们这个 IAM 的例子就是这样一个简单的起点。
+
+**第二步：回头理解核心概念。** 代码跑通后，停下来想想：为什么是这样写的？背后的结构是什么？对于 AWS，核心概念就是 service → action → parameter 这三层结构。
+
+**第三步：学会找资料。** 知道去哪里找官方文档，比记住 100 个 API 更有用。因为 API 太多了，根本记不完，但找资料的方法是通用的。
+
+为什么这样学效率高？因为 AWS 有 **430 多个 service**（EC2、S3、Lambda、DynamoDB...），每个 service 又有几十甚至上百个 action，加起来有 **30,000 多个 action**。这些 action 能做 30,000 多种不同的事情：创建服务器、存储文件、发送消息、训练 AI 模型、分析日志...
+
+如果你一个个去学，学到老也学不完。但如果你掌握了 service → action → parameter 这个结构，你就有了一把万能钥匙。以后遇到任何需求，你只需要：确定是哪个 service → 在文档中找到对应的 action → 看看需要什么 parameter → 写代码调用。
+
+完成这个练习后，你将具备以下能力：
+
+1. 理解 SDK 的作用，知道什么时候该用 CLI、什么时候该用 SDK
+2. 理解 boto3 的核心概念：Session（管理身份）和 Client（执行操作）
+3. 掌握 CLI 命令到 boto3 调用的转换规则
+4. 学会在官方文档中独立查找任何你需要的 API
+5. 编写可以通过自动化测试验证的代码
 
 ## 前置条件
 
-- 拥有 Admin Policy 的 AWS IAM User（在之前的课程中创建）
-- Access Key ID 和 Secret Access Key 存储在 LastPass 中
-- 基本的终端/命令行熟悉度
-- 已安装 mise（来自之前的课程）
+在开始之前，请确保你已经完成了上一个 mini project（Configure AWS CLI），并且你的 `~/.aws/credentials` 文件中已经配置了 named profile。你还需要具备基本的 Python 知识，比如知道什么是函数、字典和列表。如果这些概念你还不熟悉，建议先学习 Python 基础教程。
+
+最后，确保你已经安装了项目依赖。在项目目录下运行 `mise run inst` 即可。
+
+**关于 boto3 版本：** 打开 `pyproject.toml` 文件，你会看到 boto3 的依赖声明：
+
+```toml
+dependencies = [
+    "boto3>=1.42.0,<2.0.0",
+    ...
+]
+```
+
+为什么用版本范围而不是固定版本？因为 boto3 更新**非常频繁** — 平均每天一次！你可以在 [PyPI boto3 发布历史](https://pypi.org/project/boto3/#history) 页面看到这一点。AWS 每次发布新功能或新服务，boto3 都会同步更新。使用版本范围可以让你自动获得新功能和 bug 修复，同时避免大版本升级带来的兼容性问题。
 
 ## 你将构建什么
 
-完成这个练习后，你将拥有：
+这个练习的目标很明确：你需要在 `boto3_iam_basics.py` 文件中实现三个函数，每个函数都对应你在 CLI 教程中学过的一个命令：
 
-- 一个正确配置的 `~/.aws/credentials` 文件，使用 named profile
-- 一个正确配置的 `~/.aws/config` 文件，设置了你偏好的 region
-- 能够运行 AWS CLI 命令并为任何 AWS 服务找到文档
+| 你要实现的函数 | 对应的 AWS CLI 命令 |
+|---|---|
+| `list_iam_users()` | `aws iam list-users` |
+| `get_iam_user()` | `aws iam get-user --user-name NAME` |
+| `list_user_policies()` | `aws iam list-attached-user-policies --user-name NAME` |
+
+完成后，运行 `mise run test`，如果所有测试都通过，说明你的实现是正确的。
 
 ---
 
 ## 核心概念
 
-### 什么是 API？
+### boto3 本质上就是 Python 版的 AWS CLI
 
-当你使用云服务时，你实际上是在租用基础设施：运行程序的电脑、存储数据的硬盘、比家用网络快得多的网络连接。
+这是理解 boto3 最重要的一句话。boto3 和 AWS CLI 调用的是**同一套 AWS API**，只是表达方式不同：CLI 用命令行风格（单词之间用连字符连接），boto3 用 Python 风格（单词之间用下划线连接）。
 
-但你如何实际控制这些资源？你不能物理接触 AWS 的服务器 — 它们在世界各地的数据中心里。这就是 API 的用武之地。
+更重要的是，它们遵循**完全相同的三层结构**：Service → Action → Parameter。
 
-**API（Application Programming Interface，应用程序编程接口）** 是让你管理云资源的那双"手"。就像你用手操作物理电脑一样 — 按键、点击鼠标、插入线缆 — API 让你通过代码和命令操作云资源。
-
-当你运行一个 AWS CLI 命令时，你就是在发起一个 API 调用。这个命令通过互联网传输到 AWS 服务器，用你的 credentials 进行身份验证，执行你的请求，然后返回结果。
-
-### 什么是 AWS CLI？
-
-有几种方式可以与 AWS API 交互：
-
-- **AWS Console** — Web 界面，点击按钮（适合探索，不适合自动化）
-- **AWS CLI** — 命令行工具（我们今天学的）
-- **AWS SDKs** — 编程语言的库，如 Python（boto3）、JavaScript 等
-
-为什么从 CLI 开始？
-
-1. **通用** — 在任何操作系统上工作方式相同
-2. **语言无关** — 不需要编程语言
-3. **可脚本化** — 容易用 shell scripts 自动化
-4. **可迁移** — CLI 概念适用于任何云提供商
-
-我们先专注于 CLI。当你需要从应用程序中程序化访问时，再学 SDK。
-
-### 三层结构：Service / Action / Parameter
-
-这是本课最重要的概念。每个 AWS CLI 命令都遵循这个结构：
-
-```
-aws <service> <action> [--parameter value]
-```
-
-- **Service** — 你要与哪个 AWS 服务对话（iam, s3, ec2, lambda 等）
-- **Action** — 你想执行什么操作（list-users, create-bucket 等）
-- **Parameter** — 自定义操作的额外选项（--user-name, --region 等）
-
-示例分解：
+让我们对比一下 CLI 和 boto3 的写法：
 
 ```bash
+# CLI 风格
 aws iam list-users --max-items 10
+#   ↑     ↑           ↑
+# service action    parameter
 ```
 
-- Service: `iam`（Identity and Access Management，身份和访问管理）
-- Action: `list-users`（获取 IAM users 列表）
-- Parameter: `--max-items 10`（限制结果为 10 条）
+```python
+# boto3 风格
+iam_client = session.client('iam')  # 选择 service
+response = iam_client.list_users(MaxItems=10)  # 调用 action，传入 parameter
+```
 
-一旦你理解了这个层级结构，你就能搞清楚任何 AWS CLI 命令。你不需要背命令 — 你需要知道如何找到它们。
+**转换规则很简单：**
+- Service 名称保持不变：CLI 的 `iam` 就是 boto3 的 `'iam'`
+- Action 的连字符变下划线：CLI 的 `list-users` 变成 boto3 的 `list_users()`
+- Parameter 变成 PascalCase（每个单词首字母大写）：CLI 的 `--max-items` 变成 boto3 的 `MaxItems=`
 
-### Profiles：管理多个 AWS 账户
+一旦你记住这三条规则，你就可以把任何 CLI 命令"翻译"成 boto3 代码。
 
-在实际工作中，你经常需要处理多个 AWS 账户：
+### Session：告诉 AWS "我是谁"
 
-- 用于学习的个人账户
-- 公司开发账户
-- 公司生产账户
-- 客户账户
+在使用 boto3 之前，你需要创建一个 `Session` 对象。Session 的作用是管理你的身份信息：你是谁（credentials）、你要连接哪个区域（region）。
 
-**Profiles** 让你在不同的 credentials 集之间切换。如果没有 profiles，你可能会意外地在错误的账户上运行命令 — 想象一下，当你以为在清理测试环境时，却删除了生产数据。
+```python
+import boto3
 
-**强烈建议：** 始终使用 named profiles 而不是 `default`。这强制你明确指定你正在使用哪个账户，防止代价高昂的错误。
+# 方式 1：使用默认配置（会读取环境变量或 default profile）
+session = boto3.Session()
+
+# 方式 2：使用指定的 named profile（推荐！）
+session = boto3.Session(profile_name='yourname_admin')
+
+# 方式 3：同时指定 profile 和 region
+session = boto3.Session(
+    profile_name='yourname_admin',
+    region_name='us-east-1'
+)
+```
+
+还记得在 CLI 教程中，你配置了 named profile 吗？那个 profile 保存在 `~/.aws/credentials` 文件中。在 boto3 中，你通过 `profile_name` 参数告诉 Session 使用哪个 profile。
+
+这和 CLI 的 `--profile` 参数是完全对应的：
+
+```bash
+# CLI 中使用 named profile
+aws iam list-users --profile yourname_admin
+```
+
+```python
+# boto3 中使用 named profile
+session = boto3.Session(profile_name='yourname_admin')
+```
+
+### Client：执行具体的操作
+
+Session 只是建立了身份，真正执行操作需要 Client。你从 Session 创建 Client，指定要使用哪个 service：
+
+```python
+# 创建 IAM service 的 client
+iam_client = session.client('iam')
+
+# 创建 S3 service 的 client
+s3_client = session.client('s3')
+
+# 创建 EC2 service 的 client
+ec2_client = session.client('ec2')
+```
+
+有了 Client，你就可以调用这个 service 的各种 action 了：
+
+```python
+# 调用 IAM 的 list_users action
+response = iam_client.list_users()
+```
+
+boto3 的返回值是 Python 字典，结构和 CLI 的 JSON 输出完全相同。你需要从字典中提取你需要的部分：
+
+```python
+response = iam_client.list_users()
+# response 的结构大概是这样：
+# {
+#     'Users': [
+#         {'UserName': 'alice', 'UserId': '...', 'Arn': '...'},
+#         {'UserName': 'bob', 'UserId': '...', 'Arn': '...'},
+#     ],
+#     'IsTruncated': False,
+#     ...
+# }
+
+# 提取你需要的 Users 列表
+users = response['Users']
+```
+
+### 如何查找 boto3 文档
+
+自己找资料的能力非常重要。与其记住每个 API 的用法，不如记住在哪里能找到它们。
+
+boto3 的官方文档地址是：https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/index.html
+
+这个页面列出了 AWS 的所有 service。左侧有一个搜索框，你可以直接搜索 service 名称（比如 "iam"、"s3"、"ec2"）。
+
+当你进入某个 service 的页面（比如 IAM），你会看到这个 service 支持的所有方法（也就是 action）。点击某个方法，你会看到：
+
+1. **Request Syntax** — 告诉你如何调用这个方法
+2. **Parameters** — 告诉你有哪些参数可以传
+3. **Response Syntax** — 告诉你返回值的结构是什么样的
+4. **Examples** — 有时候会有示例代码
+
+举个例子，如果你想知道 `list_users()` 方法怎么用，可以访问：
+https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/list_users.html
+
+这个页面会告诉你所有你需要知道的信息。
 
 ---
 
 ## 练习
 
-### 练习 1：通过 mise 安装 AWS CLI
+### 练习 1：熟悉项目结构
 
-**目标：** 确保 AWS CLI 已安装并可以使用。
+在动手写代码之前，先花几分钟了解一下项目的文件结构。
 
-**操作步骤：**
+打开 `learn_aws_cli_and_api_basic/boto3_iam_basics.py` 文件。你会看到三个函数的"骨架"，每个函数里面都有详细的注释告诉你要做什么。你的任务就是把这些函数实现出来。
 
-1. 打开这个项目中的 `mise.toml` 文件，注意 `aws = "latest"` 这一行 — 这意味着 AWS CLI 已经配置为项目工具
-2. 如果这是你第一次 clone 这个 repo，运行：
-   ```bash
-   mise install
-   ```
-3. 验证安装：
-   ```bash
-   aws --version
-   ```
+然后打开 `tests/test_boto3_iam_basics.py` 文件。这是测试文件，用来验证你的实现是否正确。
 
-**你会注意到：**
+**重要：** 在测试文件的顶部，你会看到两个需要配置的变量：
 
-你应该看到类似 `aws-cli/2.x.x Python/3.x.x ...` 的输出。具体版本号不重要 — 重要的是命令能成功运行。
+```python
+YOUR_IAM_USER_NAME = "your_user_name_here"  # <-- Change this!
+AWS_PROFILE = None  # <-- Change this if using named profile!
+```
 
-> **关键洞察：** mise 按项目管理工具版本。当你进入这个目录时，mise 会自动激活正确的 AWS CLI 版本。
+你需要：
+1. 把 `YOUR_IAM_USER_NAME` 改成你自己的 IAM user 名称（就是你在 CLI 教程中使用的那个）
+2. 如果你使用 named profile（在 CLI 教程中删除了 default profile），把 `AWS_PROFILE` 改成你的 profile 名称，比如 `AWS_PROFILE = "yourname_admin"`
 
----
+如果你不改这些值，部分测试会被跳过或失败。
 
-### 练习 2：配置 AWS Credentials
+### 练习 2：实现 list_iam_users 函数
 
-**目标：** 设置你的 AWS credentials 和 config 文件。
+现在开始写代码。打开 `boto3_iam_basics.py`，找到 `list_iam_users` 函数。
 
-**理解 Home Directory：**
+这个函数的目标是复现 `aws iam list-users` 命令。根据注释中的提示，你需要：
 
-在开始之前，让我们弄清楚这些文件在哪里：
+1. 从传入的 Session 创建一个 IAM client
+2. 调用 client 的 `list_users()` 方法
+3. 从返回的字典中提取 `'Users'` 列表并返回
 
-- `~`（波浪号）是一个快捷方式，意思是"我的 home directory"
-- `$HOME` 是指向同一位置的环境变量
-- 在 Mac/Linux 上：通常是 `/Users/yourname` 或 `/home/yourname`
-- 在 GitHub Codespace 中：`/home/codespace`
+完整的实现代码应该是这样的：
 
-所以 `~/.aws/config` 的意思是"在我的 home directory 里面的 `.aws` 文件夹里面的一个叫 `config` 的文件。"
+```python
+def list_iam_users(boto_ses: boto3.Session) -> list:
+    client = boto_ses.client('iam')
+    response = client.list_users()
+    return response['Users']
+```
 
-**操作步骤：**
+就这么简单，三行代码。写完后，运行测试验证一下：
 
-1. 从 LastPass 获取你的 Access Key ID 和 Secret Access Key
+```bash
+pytest tests/test_boto3_iam_basics.py::TestListIamUsers -v
+```
 
-2. 阅读官方文档以理解我们要配置什么：
-   - [CLI Configuration Basics](https://docs.aws.amazon.com/cli/v1/userguide/cli-chap-configure.html)
-   - [Configuration Files](https://docs.aws.amazon.com/cli/v1/userguide/cli-configure-files.html)
+如果你还没有修改 `YOUR_IAM_USER_NAME`，有一个测试会被跳过，这是正常的。
 
-3. 如果 `.aws` 目录不存在，创建它：
-   ```bash
-   mkdir -p ~/.aws
-   ```
+### 练习 3：实现 get_iam_user 函数
 
-4. 创建并编辑 `~/.aws/config`。这里有几种方式：
+这个函数对应 `aws iam get-user --user-name NAME` 命令。注意 CLI 的 `--user-name` 参数在 boto3 中变成了 `UserName`（PascalCase）。
 
-   **选项 A：使用 nano（对初学者最简单）**
-   ```bash
-   nano ~/.aws/config
-   ```
-   输入下面的内容，然后按 `Ctrl+O` 保存，`Ctrl+X` 退出。
+```python
+def get_iam_user(boto_ses: boto3.Session, user_name: str) -> dict:
+    client = boto_ses.client('iam')
+    response = client.get_user(UserName=user_name)
+    return response['User']
+```
 
-   **选项 B：使用 VS Code（在 GitHub Codespace 或本地）**
-   ```bash
-   code ~/.aws/config
-   ```
-   这会在 VS Code 中打开文件，你可以正常编辑和保存。
+注意返回的是 `response['User']`（单数），而不是 `response['Users']`（复数）。因为这个 API 只返回一个 user 的信息。
 
-   **选项 C：使用 vim**
-   ```bash
-   vim ~/.aws/config
-   ```
-   按 `i` 进入插入模式，输入内容，按 `Esc`，然后输入 `:wq` 保存并退出。
+### 练习 4：实现 list_user_policies 函数
 
-   **`~/.aws/config` 的内容：**
-   ```
-   [default]
-   region = us-east-1
-   output = json
-   ```
+这个函数对应 `aws iam list-attached-user-policies --user-name NAME` 命令。
 
-5. 用同样的方法创建并编辑 `~/.aws/credentials`：
-   ```bash
-   nano ~/.aws/credentials
-   ```
+注意 CLI 的 action 名称 `list-attached-user-policies` 在 boto3 中变成了 `list_attached_user_policies`（连字符变下划线）。
 
-   **`~/.aws/credentials` 的内容：**
-   ```
-   [default]
-   aws_access_key_id = YOUR_ACCESS_KEY_HERE
-   aws_secret_access_key = YOUR_SECRET_KEY_HERE
-   ```
-   用你从 LastPass 获取的实际 keys 替换 `YOUR_ACCESS_KEY_HERE` 和 `YOUR_SECRET_KEY_HERE`。
+```python
+def list_user_policies(boto_ses: boto3.Session, user_name: str) -> list:
+    client = boto_ses.client('iam')
+    response = client.list_attached_user_policies(UserName=user_name)
+    return response['AttachedPolicies']
+```
 
-6. 验证你的配置是否工作：
-   ```bash
-   aws iam list-users
-   ```
+### 练习 5：运行完整测试
 
-**你会注意到：**
+三个函数都实现后，是时候运行完整的测试了。
 
-你应该看到一个 JSON 响应，列出你账户中的 IAM users。你至少会看到一个 user — 你在之前课程中创建的那个。
+首先，确保你已经修改了 `tests/test_boto3_iam_basics.py` 中的两个变量：
+- `YOUR_IAM_USER_NAME` — 你的 IAM user 名称
+- `AWS_PROFILE` — 你的 named profile 名称（如果你删除了 default profile）
 
-> **关键洞察：** AWS CLI 将 credentials 和 configuration 分开存储。`credentials` 保存敏感的 keys（永远不要提交到 git！），`config` 保存 region 和 output format 等偏好设置。`.aws` 文件夹以点开头，使它成为一个"隐藏"文件夹 — 使用 `ls -la ~` 来查看它。
+然后运行测试：
 
----
+```bash
+mise run test
+```
 
-### 练习 3：探索 IAM 命令
+如果一切顺利，你应该看到类似这样的输出：
 
-**目标：** 练习使用 AWS CLI 并理解输出。
+```
+tests/test_boto3_iam_basics.py::TestListIamUsers::test_returns_list PASSED
+tests/test_boto3_iam_basics.py::TestListIamUsers::test_list_not_empty PASSED
+tests/test_boto3_iam_basics.py::TestListIamUsers::test_your_user_exists PASSED
+tests/test_boto3_iam_basics.py::TestGetIamUser::test_returns_dict PASSED
+tests/test_boto3_iam_basics.py::TestGetIamUser::test_user_has_correct_name PASSED
+tests/test_boto3_iam_basics.py::TestListUserPolicies::test_returns_list PASSED
+tests/test_boto3_iam_basics.py::TestListUserPolicies::test_admin_has_policies PASSED
+```
 
-**操作步骤：**
+恭喜！你已经成功用 boto3 复现了 CLI 教程中的所有操作。
 
-1. 列出你账户中的所有 IAM users：
-   ```bash
-   aws iam list-users
-   ```
+### 练习 6：独立查找文档
 
-2. 获取特定 user 的详细信息（用列表中的实际 username 替换 `YOUR_USERNAME`）：
-   ```bash
-   aws iam get-user --user-name YOUR_USERNAME
-   ```
+这个练习的目标是让你练习独立查找文档的能力。
 
-**你会注意到：**
-
-`list-users` 命令返回一个包含基本信息的 users 数组。`get-user` 命令返回单个 user 的详细信息，包括创建日期和 ARN（Amazon Resource Name）。
-
-> **关键洞察：** 大多数 AWS 服务都遵循 `list-*` / `get-*` / `create-*` / `delete-*` 模式。一旦你学会这个模式，你就能猜到任何服务的命令。
-
----
-
-### 练习 4：学会查找文档
-
-**目标：** 培养自己找到任何 AWS CLI 命令的能力。
-
-这比背命令更重要。知道如何找信息比信息本身更有价值。
-
-**操作步骤：**
-
-1. 收藏 AWS CLI 主文档：
-   - [AWS CLI User Guide](https://docs.aws.amazon.com/cli/latest/userguide/cli-chap-welcome.html)
-
-2. 收藏命令参考索引（所有服务）：
-   - [AWS CLI Command Reference](https://docs.aws.amazon.com/cli/latest/reference/)
-
-3. 探索 IAM 服务参考：
-   - [IAM Commands](https://docs.aws.amazon.com/cli/latest/reference/iam/)
-
-4. 查看特定命令的文档：
-   - [list-users Command](https://docs.aws.amazon.com/cli/latest/reference/iam/list-users.html)
-
-**你会注意到：**
-
-每个命令页面显示：
-- 它做什么的描述
-- Synopsis（如何调用它）
-- Options（所有可用的 parameters）
-- Examples
-- Output 结构
-
-> **关键洞察：** 你不需要背命令。你需要知道在哪里找。想要快速答案，问 AI："我想用 AWS CLI 做 [某事]。我需要什么 service、action 和 parameters？"
-
----
-
-### 练习 5：练习查找命令（挑战）
-
-**目标：** 应用你的文档技能解决实际问题。
-
-在之前的课程中，你给你的 IAM user 附加了一个 policy。现在弄清楚：
-
-**挑战：** 你会用什么 AWS CLI 命令来查看哪些 policies 附加到了你的 IAM user？
+**任务：** 找出如何用 boto3 列出所有 S3 buckets。
 
 **提示：**
-- 想想三层结构：service / action / parameter
-- Service 是 `iam`
-- 什么 action 会列出 user 的 policies？
-- 什么 parameter 会指定哪个 user？
+1. 打开 boto3 文档首页：https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/index.html
+2. 在左侧搜索框搜索 "s3"
+3. 进入 S3 service 页面，找到 `list_buckets` 方法
 
-**如何处理这个问题：**
+找到后，在 Python REPL 中验证一下：
 
-1. 搜索 IAM 命令参考，或者
-2. 问 AI："我想用 AWS CLI 列出附加到 IAM user 的 policies。我需要什么命令？"
+```python
+>>> import boto3
+>>> session = boto3.Session(profile_name='yourname_admin')
+>>> s3_client = session.client('s3')
+>>> response = s3_client.list_buckets()
+>>> print(response['Buckets'])
+```
 
-**不要直接找答案。** 目标是练习自己找到它。当你找到后，运行命令来验证它是否工作。
-
-> **关键洞察：** 这就是真正的云工程师的工作方式。他们不背每个命令 — 他们知道如何快速找到需要的东西。
-
----
-
-### 练习 6：切换到 Named Profile
-
-**目标：** 配置一个 named profile 并理解为什么这很重要。
-
-**操作步骤：**
-
-1. 在文档中阅读关于 profiles 的内容：
-   - [Named Profiles](https://docs.aws.amazon.com/cli/v1/userguide/cli-configure-files.html#cli-configure-files-format-profile)
-
-2. 编辑 `~/.aws/config` 使用 named profile（用你的实际名字替换 `yourname`）：
-   ```
-   [profile yourname_admin]
-   region = us-east-1
-   output = json
-   ```
-
-3. 类似地编辑 `~/.aws/credentials`：
-   ```
-   [yourname_admin]
-   aws_access_key_id = YOUR_ACCESS_KEY_HERE
-   aws_secret_access_key = YOUR_SECRET_KEY_HERE
-   ```
-
-4. 删除或注释掉两个文件中的 `[default]` 部分
-
-5. 测试你的 named profile：
-   ```bash
-   aws iam list-users --profile yourname_admin
-   ```
-
-**你会注意到：**
-
-没有 `--profile` 标志，命令会失败，因为没有 default profile。这是故意的 — 它强制你明确指定你正在使用哪个账户。
-
-> **关键洞察：** Named profiles 防止事故。在专业环境中，意外地在错误的账户上运行命令可能造成严重损害。始终明确指定。
+这个练习的意义在于：找 S3 的方法和找 IAM 的方法是**完全一样的流程**。一旦你学会了这个流程，你就能找到 AWS 430 多个 service 中任何一个的任何 API。
 
 ---
 
 ## 反思：我们学到了什么？
 
-在这个练习中，我们涵盖了：
+让我们回顾一下这个教程的核心内容：
 
-- **API 作为云资源的接口** — 控制你无法物理接触的基础设施的程序化方式
+**关于 SDK：** CLI 是给人用的，SDK 是给程序用的。当你需要自动化、需要把多个 API 调用串联起来、需要在代码中处理 AWS 操作时，SDK 是必需的工具。
 
-- **AWS CLI 作为通用工具** — 语言无关、可脚本化、可跨环境迁移
+**关于 boto3：** boto3 本质上就是 Python 版的 AWS CLI。它们调用同一套 API，只是语法风格不同。CLI 的连字符在 boto3 中变成下划线，参数名变成 PascalCase。
 
-- **三层结构** — 每个命令都是 `aws <service> <action> [--parameters]`
+**关于 Session 和 Client：** Session 管理你的身份（谁在调用、连接哪个区域），Client 执行具体的操作。创建 Session 时用 `profile_name` 指定使用哪套 credentials。
 
-- **文档技能** — 知道在哪里找信息比背命令更有价值
+**关于查找文档：** 知道去哪里找资料，比记住所有 API 更重要。官方文档是最权威的来源。
 
-- **Named profiles 保证安全** — 明确指定账户防止代价高昂的错误
+最重要的收获是：**掌握了 service → action → parameter 的结构，你就掌握了打开 AWS 30,000 多个 API 的钥匙。** 以后遇到任何 AWS 需求，你的思路应该是：
 
-最重要的收获：**你不需要背 AWS 命令。** 你需要理解 service/action/parameter 结构并知道如何找文档。有了这两个技能，你能在几分钟内搞清楚任何 AWS 操作。
+1. 这是哪个 service 的事？
+2. 我需要哪个 action？（在文档中搜索）
+3. 这个 action 需要什么 parameter？返回什么？
+4. 写代码调用
+
+这就是"授人以渔"的学习方式。
 
 ---
 
 ## 导师寄语
 
-**为什么这个练习很重要：**
+我见过很多人学 boto3 的方式是：遇到需求 → Google 搜索 → 复制粘贴一段代码 → 能跑就行。这种方式的问题在于，你永远处于"被动"状态 —— 每次遇到新需求，都得从头搜索，而且搜到的代码不一定适合你的场景。
 
-我见过很多学习者试图背 AWS 命令，或者完全依赖从教程复制粘贴。这两种方法在实际情况中都会失败。命令会变化，教程会过时，你会面对没有教程涵盖的独特问题。
+我希望通过这个教程，你能建立一种"主动"的学习方式：理解底层结构，知道去哪里找资料，然后自己组装解决方案。
 
-区分高效云工程师和挣扎的工程师的，不是他们背了多少命令 — 而是他们快速找到并应用信息的能力。三层心智模型（service/action/parameter）给你一个框架来理解任何 AWS 命令，甚至是你从未见过的。
+有了这个基础，学习任何新的 AWS 操作都会非常快。你不是在"学 30,000 个 API"，而是在"用同一个框架理解 30,000 个 API"。
 
-**关键洞察：**
+几个实用的建议：
 
-- 在 SDK 之前先学 CLI。概念直接迁移，而且 CLI 更容易实验
-- Named profiles 不仅仅是最佳实践 — 它们是防止可能让你公司损失数千美元错误的必要保护
-- 当你卡住时，你的第一反应应该是"我在哪里能找到这个？"而不是"命令是什么？"一旦你回答了第一个问题，第二个问题就变简单了
+**先 CLI 后 SDK。** 如果你对某个 AWS 操作不熟悉，先在 CLI 里试一试。CLI 的反馈更直接，调试更方便。等你确定 CLI 命令能工作了，再"翻译"成 boto3 代码。
 
-**下一步：**
+**善用 Python REPL。** 不确定某个 API 返回什么？打开 Python，import boto3，直接调用看看。比看文档更直观。
 
-一旦你熟悉了基本的 IAM 命令，尝试探索其他服务：
-- `aws s3 ls` — 列出 S3 buckets
-- `aws ec2 describe-instances` — 列出 EC2 instances
+**把 Session 作为参数传入函数。** 这叫"依赖注入"，让你的代码更灵活、更容易测试。这是一个好的编程习惯。
 
-同样的模式，不同的服务。这就是理解结构的力量。
+下一步，试试其他 service：
+
+```python
+# EC2 - 列出所有 instances
+ec2 = session.client('ec2')
+ec2.describe_instances()
+
+# Lambda - 列出所有 functions
+lambda_client = session.client('lambda')
+lambda_client.list_functions()
+```
+
+同样的模式，不同的 service。这就是理解结构的力量。
 
 ---
 
 ## 快速参考
 
-**配置文件：**
-- `~/.aws/config` — Region、output format、profile 设置
-- `~/.aws/credentials` — Access keys（保密！）
+**创建 Session 和 Client：**
+```python
+import boto3
 
-**基本命令：**
-```bash
-aws --version                              # 检查 CLI 版本
-aws iam list-users                         # 列出 IAM users
-aws iam get-user --user-name NAME          # 获取 user 详情
-aws iam list-users --profile PROFILE_NAME  # 使用特定 profile
+session = boto3.Session(profile_name='yourname_admin')
+iam = session.client('iam')
+s3 = session.client('s3')
+ec2 = session.client('ec2')
+```
+
+**CLI 到 boto3 的转换：**
+```
+aws iam list-users                  →  iam.list_users()
+aws iam get-user --user-name alice  →  iam.get_user(UserName='alice')
+aws iam list-attached-user-policies →  iam.list_attached_user_policies(...)
 ```
 
 **文档链接：**
-- [AWS CLI User Guide](https://docs.aws.amazon.com/cli/latest/userguide/cli-chap-welcome.html)
-- [Command Reference (all services)](https://docs.aws.amazon.com/cli/latest/reference/)
-- [IAM Commands](https://docs.aws.amazon.com/cli/latest/reference/iam/)
+- [boto3 所有 Service 索引](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/index.html)
+- [IAM Client 文档](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam.html)
 
-**这个项目中的关键文件：**
-- `mise.toml` — 将 AWS CLI 定义为项目工具
+**项目文件：**
+- `learn_aws_cli_and_api_basic/boto3_iam_basics.py` — 你要实现的代码
+- `tests/test_boto3_iam_basics.py` — 测试文件（记得改 `YOUR_IAM_USER_NAME`）
 
 ---
 
 ## 参考实现
 
-这个练习专注于配置而不是代码。你的成功通过以下方式衡量：
+这个练习的成功通过以下方式衡量：
 
-1. 成功运行 `aws iam list-users --profile yourname_admin`
-2. 你的 credentials 文件中没有 `[default]` 部分
-3. 能够解释 service/action/parameter 结构
+1. `mise run test` 所有测试通过
+2. 你能解释 CLI 命令如何转换成 boto3 调用
+3. 你能在 boto3 文档中独立找到任何你需要的 API

@@ -1,123 +1,146 @@
-# Teaching Guide: Configure AWS CLI
+# Teaching Guide: Using boto3 for IAM Operations
 
 ## Learning Outcomes
 
 By the end of this lesson, learners should be able to:
 
-1. **Cognitive:** Explain what APIs are and why they're necessary for cloud computing
-2. **Skill:** Configure AWS CLI credentials and run basic IAM commands
-3. **Skill:** Navigate AWS CLI documentation to find any command independently
-4. **Mindset:** Adopt the habit of using named profiles to prevent costly mistakes
-5. **Mindset:** Value "knowing how to find" over "memorizing commands"
+1. **Cognitive:** Explain the difference between CLI (for humans) and SDK (for programs)
+2. **Cognitive:** Describe the three conversion rules from CLI to boto3 (service stays same, hyphens become underscores, parameters become PascalCase)
+3. **Skill:** Create boto3 Session and Client objects to interact with AWS
+4. **Skill:** Navigate boto3 documentation to find any API independently
+5. **Mindset:** Adopt a "master key" approach — learning the structure rather than memorizing individual APIs
 
 ## Concept Sequence
 
 Teach concepts in this order:
 
-### Phase 1: Why APIs Exist
+### Phase 1: Why SDK Exists
 
-1. **Cloud as rented infrastructure** - Start with the physical analogy: servers, storage, network. Students need to understand what cloud services actually provide before learning how to control them.
+1. **CLI limitations for automation** — Start with a concrete scenario: "Your security team wants you to check all IAM users for MFA status every day." Walk through what this would look like with CLI: type command, copy results, manually process, repeat. This is tedious and error-prone.
 
-2. **API as the "hand"** - The key metaphor. Just like you use hands to operate a physical computer, APIs let you operate cloud resources remotely. Make this vivid.
+2. **SDK as the solution** — SDK lets programs call AWS APIs. You can write code that: gets all users → filters them → generates a report → sends an email. The whole workflow runs automatically. The human goes for coffee.
 
-3. **Why CLI first** - Explain the landscape (Console, CLI, SDK) and why CLI is the best starting point: universal, language-agnostic, scriptable, transferable.
+3. **SDK landscape** — AWS maintains SDKs for many languages. Python's is called boto3. It's a regular Python library you install with pip. Nothing magical about it.
 
-### Phase 2: Hands-On Configuration
+### Phase 2: The Core Mental Model
 
-4. **Home directory basics** - Many students don't know what `~` or `$HOME` means. Spend time here. Show them `echo $HOME`, explain hidden folders (starting with `.`).
+4. **boto3 = Python version of CLI** — This is the key insight. Both call the same AWS APIs. The only difference is syntax. If students understand CLI's three-layer structure (service/action/parameter), they already understand boto3. They just need to learn the translation rules.
 
-5. **Two files, two purposes** - `credentials` for sensitive keys, `config` for preferences. Separation of concerns. Never commit credentials to git.
+5. **The three conversion rules** — Spend significant time here:
+   - Service name stays the same: `iam` → `'iam'`
+   - Action hyphens become underscores: `list-users` → `list_users()`
+   - Parameters become PascalCase: `--max-items` → `MaxItems=`
 
-6. **First successful command** - `aws iam list-users` with `[default]` profile. This is the "hello world" moment. Make sure every student gets a successful response before moving on.
+   Give multiple examples. Have students practice converting CLI commands to boto3 code.
 
-### Phase 3: The Mental Model (Most Important)
+6. **Session and Client** — Session answers "who am I?" (credentials, region). Client answers "what service am I talking to?". The flow is: create Session → create Client from Session → call methods on Client.
 
-7. **Service / Action / Parameter** - This is THE key concept. Spend significant time here.
-   - Draw it out: `aws <service> <action> [--parameter value]`
-   - Give multiple examples
-   - Have students break down commands you give them
-   - Have students construct commands from descriptions
+### Phase 3: Hands-On Implementation
 
-8. **Documentation navigation** - Show the hierarchy: User Guide → Command Reference → Service → Action. Practice finding commands together.
+7. **Understand the task** — Have students read the function skeletons in `boto3_iam_basics.py`. Each function has hints in comments. The test file shows what's expected.
 
-9. **The challenge exercise** - Let students struggle to find the policy listing command. This is intentional productive struggle. Don't give the answer too quickly.
+8. **Important: Configure the test file** — Students MUST change `YOUR_IAM_USER_NAME` in the test file. This is easy to forget. Some tests will skip if this isn't done, which may confuse students.
 
-### Phase 4: Safety Practice
+9. **Implement functions one by one** — Start with `list_iam_users()`. It's the simplest. Show the pattern:
+   - Create client: `client = boto_ses.client('iam')`
+   - Call method: `response = client.list_users()`
+   - Extract data: `return response['Users']`
 
-10. **Why profiles matter** - Tell a story about accidentally deleting production data. Make the risk real.
+   Then let students implement the other two functions following the same pattern.
 
-11. **Converting to named profile** - Walk through the syntax difference between `[default]` and `[profile name]` in config vs `[default]` and `[name]` in credentials.
+10. **Run tests incrementally** — Don't wait until the end. Run tests after each function to verify. `pytest tests/test_boto3_iam_basics.py::TestListIamUsers -v`
 
-12. **Verification** - Ensure commands fail without `--profile` flag. This is the safety feature working as intended.
+### Phase 4: Documentation Skills
+
+11. **Tour of boto3 docs** — Show the service index page. Show how to find a service (left sidebar search). Show how to find a method. Show Request Syntax, Parameters, Response Syntax.
+
+12. **Documentation challenge** — Have students find how to list S3 buckets WITHOUT telling them the method name. They should: go to docs → search s3 → find list_buckets. This is productive struggle.
+
+13. **Reinforce the master key** — Once you know the structure, you have access to 430+ services and 30,000+ actions. You don't need to memorize — you need to know how to find.
 
 ## Common Struggles
 
-**Struggle:** Student doesn't know how to edit files in terminal
-- **Signs:** Asks "how do I create the file?" or gets stuck after `nano` command
-- **Intervention:** Walk through nano step by step: type content, Ctrl+O, Enter, Ctrl+X. Or show VS Code option: `code ~/.aws/config`
+**Struggle:** Student doesn't understand why we need SDK if CLI works
+- **Signs:** Asks "Can't we just use subprocess to call CLI from Python?"
+- **Intervention:** Yes, technically you can. But SDK is designed for programmatic access: proper error handling, type hints, integrated with Python data structures. subprocess is a hack. SDK is the right tool.
 
-**Struggle:** Student confuses `~` with a literal path
-- **Signs:** Creates a folder literally named `~` or types path incorrectly
-- **Intervention:** Demonstrate `echo $HOME`, show `ls ~`, explain that `~` is shell expansion
+**Struggle:** Student forgets to change `YOUR_IAM_USER_NAME`
+- **Signs:** Tests pass but some are skipped, or tests fail with "user not found"
+- **Intervention:** Check the test file. Look for `"your_user_name_here"`. This must be changed to their actual IAM username.
 
-**Struggle:** Credentials file syntax errors
-- **Signs:** AWS CLI gives "unable to locate credentials" error even after creating file
-- **Intervention:** Check for common issues: spaces around `=`, missing section header `[default]`, wrong file name
+**Struggle:** Student confuses parameter naming conventions
+- **Signs:** Uses `user_name` instead of `UserName` in boto3 calls
+- **Intervention:** Remind them: CLI uses `--user-name` (lowercase with hyphens), boto3 uses `UserName` (PascalCase). This is consistent across all AWS APIs.
 
-**Struggle:** Student wants to memorize instead of understand structure
-- **Signs:** Asks "what's the exact command for X?" without trying to figure it out
-- **Intervention:** Redirect to the three-layer model. Ask them: "What service would handle X? What action sounds like what you want to do?"
+**Struggle:** Student doesn't extract data from response correctly
+- **Signs:** Returns the entire response dict instead of just the list/dict inside
+- **Intervention:** Show them the response structure. `list_users()` returns `{'Users': [...], 'IsTruncated': ...}`. We only want the list, so we return `response['Users']`.
 
-**Struggle:** Confusion about profile syntax
-- **Signs:** Uses `[profile default]` in credentials file or `[yourname_admin]` in config file (without `profile` prefix)
-- **Intervention:** Clarify the asymmetry: config uses `[profile name]`, credentials uses just `[name]`. This is an AWS quirk, not intuitive.
+**Struggle:** Student has credential issues
+- **Signs:** Gets "Unable to locate credentials" or "Access Denied" errors
+- **Intervention:** Check: (1) Did they complete the CLI tutorial? (2) Is `AWS_PROFILE` set correctly? (3) Does the profile exist in `~/.aws/credentials`?
+
+**Struggle:** Student wants to know "all the boto3 APIs"
+- **Signs:** Asks for a complete list or cheat sheet
+- **Intervention:** Redirect to documentation skill. There are 30,000+ APIs — no one memorizes them. What you need is the ability to find what you need. Practice that skill.
 
 ## Teaching Tips
 
-- **Start with the metaphor:** The "API as hands" metaphor is powerful. Revisit it throughout the lesson.
+- **Build on CLI knowledge:** Constantly reference back to the CLI tutorial. "Remember how we used `aws iam list-users`? In boto3, that becomes..."
 
-- **Let them struggle with Exercise 5:** The policy-finding challenge is designed to build research skills. Give hints using the three-layer model, but don't give the answer. Acceptable answers include:
-  - `aws iam list-user-policies --user-name <username>` (inline policies)
-  - `aws iam list-attached-user-policies --user-name <username>` (managed policies)
-  - Either shows they understand the structure
+- **Use the REPL:** Encourage students to experiment in Python REPL. It's faster feedback than writing a script. "Not sure what this returns? Try it!"
 
-- **Check for default profile removal:** This is a common skip. Explicitly verify that students removed `[default]` from both files.
+- **Let the tests guide:** The test file shows exactly what each function should return. If students are stuck, have them read the test assertions.
 
-- **Emphasize the "where to find" mindset:** Repeat this mantra: "You don't need to memorize commands. You need to know how to find them."
+- **Don't skip the username configuration:** This is the #1 cause of confusion. Before they start implementing, verify they've changed `YOUR_IAM_USER_NAME`.
 
-- **Use real verification:** Don't just trust students saying "it works." Have them share their terminal output or screen share.
+- **Emphasize the pattern:** All three functions follow the same pattern: create client → call method → extract data. Once they get the first one, the others should be straightforward.
+
+- **Make documentation practice mandatory:** Exercise 6 (finding S3 API) is not optional. This is where the "master key" concept gets reinforced through experience.
 
 ## Assessment Ideas
 
-- **Quick verbal check:** "Break down this command for me: `aws ec2 describe-instances --region us-west-2`"
-  - Service: ec2
-  - Action: describe-instances
-  - Parameter: --region us-west-2
+- **Conversion check:** "Convert this CLI command to boto3: `aws ec2 describe-instances --instance-ids i-12345`"
+  - Expected: `ec2 = session.client('ec2')` then `ec2.describe_instances(InstanceIds=['i-12345'])`
+  - Note: `InstanceIds` is a list
 
-- **Practical check:** "Show me your `~/.aws/credentials` file. Does it have a `[default]` section?"
+- **Documentation check:** "How would you find the boto3 method for creating a Lambda function?"
+  - Expected: Go to boto3 docs → search "lambda" → find `create_function()` method
+  - Key: They should NOT try to guess. They should know how to find it.
 
-- **Research check:** "If I wanted to create an S3 bucket using CLI, how would you figure out the command?" (Looking for: go to command reference, find s3, look for create-bucket or similar)
+- **Understanding check:** "What's the difference between Session and Client?"
+  - Expected: Session manages identity (who you are, which region). Client executes operations for a specific service.
 
-- **Understanding check:** "Why do we recommend named profiles instead of default?" (Looking for: safety, explicit about which account, prevents accidents)
+- **Practical check:** "Run `mise run test` and show me the output."
+  - Looking for: All 7 tests pass
+  - Red flag: Tests skipped (probably didn't change username)
 
-- **Policy command check:** "What command would list the policies attached to user 'alice'?"
-  - Expected: `aws iam list-attached-user-policies --user-name alice` or `aws iam list-user-policies --user-name alice`
-  - Key: They should identify iam (service), list-*-policies (action), --user-name (parameter)
+- **Concept check:** "If I wanted to copy a file to S3 using boto3, what would be the general approach?"
+  - Expected: Create session → create s3 client → find the right method in docs (probably `put_object` or `upload_file`) → call it with right parameters
 
 ## Session Flow Suggestion
 
-1. **Opening (5 min):** Ask "How do you control something you can't physically touch?" Lead into API concept.
+1. **Opening (5 min):** "You've learned CLI. But what if you need to check 1000 users automatically every day?" Lead into SDK concept.
 
-2. **Concepts (10 min):** Cover API, CLI vs Console vs SDK, three-layer hierarchy.
+2. **Concepts (10 min):** CLI vs SDK, boto3 as "Python CLI", the three conversion rules.
 
-3. **Setup (15 min):** Walk through mise install, credential file creation, first successful command.
+3. **Session/Client explanation (5 min):** Draw the flow: Session (identity) → Client (service) → Method (action).
 
-4. **Documentation exploration (10 min):** Tour the docs together, find a few commands as a group.
+4. **Task overview (5 min):** Show the function skeletons, explain what each does, emphasize changing the username.
 
-5. **Challenge exercise (10 min):** Let students find the policy command independently.
+5. **Implementation (15 min):** Students implement the three functions. Help as needed.
 
-6. **Profile conversion (10 min):** Convert to named profile, verify safety feature.
+6. **Test verification (5 min):** Run full test suite together. Celebrate passing tests.
 
-7. **Wrap-up (5 min):** Reinforce the three-layer mental model. Preview what's next.
+7. **Documentation practice (10 min):** Exercise 6 — find S3 bucket listing method independently.
 
-**Total: ~65 minutes** (adjust based on student pace)
+8. **Wrap-up (5 min):** Reinforce the "master key" concept. Preview next steps.
+
+**Total: ~60 minutes** (adjust based on student pace)
+
+## Key Messages to Reinforce
+
+- "boto3 is just Python-flavored CLI. Same APIs, different syntax."
+- "You don't memorize 30,000 APIs. You learn one structure and know how to find any API you need."
+- "When in doubt, check the documentation. That's what professionals do."
+- "The conversion rules are consistent: hyphens → underscores, parameters → PascalCase."

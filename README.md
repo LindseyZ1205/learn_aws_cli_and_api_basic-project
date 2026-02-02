@@ -1,375 +1,379 @@
-# Configure AWS CLI
+# Using boto3 for IAM Operations
 
-> Learn to configure AWS CLI and understand the service/action/parameter structure — your first step to managing cloud resources programmatically.
+> Learn to use Python SDK (boto3) to do exactly what AWS CLI does — your path from command line to programmatic access.
 
 ## Overview
 
-Cloud services give you powerful computing resources: servers to run programs, storage for your data, and network infrastructure far superior to home connections. But how do you control these resources? Through APIs — the "hands" that let you manage your virtual infrastructure.
+In the previous mini project, you learned to use AWS CLI to manage cloud resources. AWS CLI is a great tool, but it's designed for **humans** — you type a command, see the result, then type another command.
 
-This mini project focuses on AWS CLI (Command Line Interface), the most universal and language-agnostic way to interact with AWS. We start here because CLI skills transfer across any environment, any programming language, and any automation tool.
+Now imagine this scenario: your security team asks you to check all IAM users daily, find those without MFA (multi-factor authentication) enabled, and send the list to the security lead. Using CLI, you'd have to: type a command to get all users, manually copy the results to Excel, check MFA status one by one, then manually write an email... That's tedious and error-prone.
+
+This is why we need **SDK**.
+
+SDK stands for Software Development Kit. Simply put, SDK is a tool for **programs** to call cloud service APIs from your code. With SDK, you can write a Python script that: automatically gets all users → filters those without MFA → generates a report → sends an email. The whole workflow runs automatically on schedule, and you can go grab a coffee.
+
+AWS officially maintains SDKs for every major programming language. Python's SDK is called **boto3**, a Python library you can install with `pip install boto3`. This tutorial teaches you how to use it.
 
 ## Learning Objectives
 
-Before diving into cloud computing, you need a reliable way to communicate with cloud services. Think of it like learning to drive — before you can go anywhere interesting, you need to know how to operate the controls. AWS CLI is your steering wheel for the cloud.
+Many people learn programming like this: encounter a problem → Google search → copy-paste code → if it works, done. This "treat the symptom" approach is inefficient because next time you face a new problem, you have to search from scratch again.
 
-By the end of this exercise, you will:
+I recommend a more efficient learning approach:
 
-1. Understand what APIs are and why they matter for cloud computing
-2. Configure AWS CLI with your credentials
-3. Execute basic IAM commands to verify your setup
-4. Navigate AWS CLI documentation to find any command you need
-5. Understand the service/action/parameter hierarchy — the key to using any AWS command
-6. Use named profiles to safely manage multiple AWS accounts
+**Step 1: Get a simple example running first.** Don't try to understand everything at the start. Just get the code working, see results, build confidence. Our IAM example is exactly that — a simple starting point.
+
+**Step 2: Go back and understand core concepts.** After the code runs, pause and think: why is it written this way? What's the underlying structure? For AWS, the core concept is the service → action → parameter three-layer structure.
+
+**Step 3: Learn to find documentation.** Knowing where to find official docs is more useful than memorizing 100 APIs. There are too many APIs to remember anyway, but the method of finding documentation is universal.
+
+Why is this approach efficient? Because AWS has **over 430 services** (EC2, S3, Lambda, DynamoDB...), and each service has dozens or even hundreds of actions, totaling **over 30,000 actions**. These actions do 30,000+ different things: create servers, store files, send messages, train AI models, analyze logs...
+
+If you learn them one by one, you'll never finish. But if you master the service → action → parameter structure, you have a master key. For any future requirement, you just need to: identify the service → find the action in docs → see what parameters are needed → write code to call it.
+
+After completing this exercise, you will be able to:
+
+1. Understand SDK's role, knowing when to use CLI vs SDK
+2. Understand boto3's core concepts: Session (manages identity) and Client (executes operations)
+3. Master the conversion rules from CLI commands to boto3 calls
+4. Learn to independently find any API in official documentation
+5. Write code that can be verified through automated tests
 
 ## Prerequisites
 
-- AWS IAM User with Admin Policy (created in previous lesson)
-- Access Key ID and Secret Access Key stored in LastPass
-- Basic terminal/command line familiarity
-- mise installed (from previous lesson)
+Before starting, make sure you've completed the previous mini project (Configure AWS CLI), and your `~/.aws/credentials` file has a named profile configured. You also need basic Python knowledge, like understanding functions, dictionaries, and lists. If these concepts are unfamiliar, consider learning Python basics first.
+
+Finally, ensure you've installed project dependencies. Run `mise run inst` in the project directory.
+
+**About boto3 versioning:** Open the `pyproject.toml` file and you'll see the boto3 dependency:
+
+```toml
+dependencies = [
+    "boto3>=1.42.0,<2.0.0",
+    ...
+]
+```
+
+Why use a version range instead of a fixed version? Because boto3 updates **very frequently** — about once per day! You can see this on the [PyPI boto3 release history](https://pypi.org/project/boto3/#history) page. Every time AWS releases new features or services, boto3 gets updated. Using a version range lets you automatically get new features and bug fixes while avoiding breaking changes from major version upgrades.
 
 ## What You'll Build
 
-By the end of this exercise, you'll have:
+The goal of this exercise is clear: you need to implement three functions in the `boto3_iam_basics.py` file, each corresponding to a command you learned in the CLI tutorial:
 
-- A properly configured `~/.aws/credentials` file with a named profile
-- A properly configured `~/.aws/config` file with your preferred region
-- The ability to run AWS CLI commands and find documentation for any AWS service
+| Function to Implement | Corresponding AWS CLI Command |
+|---|---|
+| `list_iam_users()` | `aws iam list-users` |
+| `get_iam_user()` | `aws iam get-user --user-name NAME` |
+| `list_user_policies()` | `aws iam list-attached-user-policies --user-name NAME` |
+
+When done, run `mise run test`. If all tests pass, your implementation is correct.
 
 ---
 
 ## Key Concepts
 
-### What is an API?
+### boto3 is essentially the Python version of AWS CLI
 
-When you use cloud services, you're essentially renting infrastructure: computers to run your programs, hard drives to store your data, network connections much faster than your home internet.
+This is the most important sentence for understanding boto3. boto3 and AWS CLI call **the same AWS APIs**, just with different syntax: CLI uses command-line style (words connected by hyphens), boto3 uses Python style (words connected by underscores).
 
-But how do you actually control these resources? You can't physically touch AWS servers — they're in data centers around the world. This is where APIs come in.
+More importantly, they follow **the exact same three-layer structure**: Service → Action → Parameter.
 
-**API (Application Programming Interface)** is the "hand" that lets you manage cloud resources. Just like you use your hands to operate a physical computer — pressing keys, clicking mouse, plugging in cables — APIs let you operate cloud resources through code and commands.
-
-When you run an AWS CLI command, you're making an API call. The command travels over the internet to AWS servers, gets authenticated with your credentials, executes your request, and returns the result.
-
-### What is AWS CLI?
-
-There are several ways to interact with AWS APIs:
-
-- **AWS Console** — Web interface, click buttons (good for exploring, bad for automation)
-- **AWS CLI** — Command line tool (what we're learning today)
-- **AWS SDKs** — Libraries for programming languages like Python (boto3), JavaScript, etc.
-
-Why start with CLI?
-
-1. **Universal** — Works the same on any operating system
-2. **Language-agnostic** — No programming language required
-3. **Scriptable** — Easy to automate with shell scripts
-4. **Transferable** — CLI concepts apply to any cloud provider
-
-We focus on CLI first. SDKs come later when you need programmatic access from your applications.
-
-### The Three-Layer Hierarchy: Service / Action / Parameter
-
-This is the most important concept in this lesson. Every AWS CLI command follows this structure:
-
-```
-aws <service> <action> [--parameter value]
-```
-
-- **Service** — Which AWS service you're talking to (iam, s3, ec2, lambda, etc.)
-- **Action** — What operation you want to perform (list-users, create-bucket, etc.)
-- **Parameter** — Additional options to customize the action (--user-name, --region, etc.)
-
-Example breakdown:
+Let's compare CLI and boto3 syntax:
 
 ```bash
+# CLI style
 aws iam list-users --max-items 10
+#   ↑     ↑           ↑
+# service action    parameter
 ```
 
-- Service: `iam` (Identity and Access Management)
-- Action: `list-users` (retrieve list of IAM users)
-- Parameter: `--max-items 10` (limit results to 10)
+```python
+# boto3 style
+iam_client = session.client('iam')  # select service
+response = iam_client.list_users(MaxItems=10)  # call action with parameter
+```
 
-Once you understand this hierarchy, you can figure out any AWS CLI command. You don't need to memorize commands — you need to know how to find them.
+**The conversion rules are simple:**
+- Service name stays the same: CLI's `iam` is boto3's `'iam'`
+- Action hyphens become underscores: CLI's `list-users` becomes boto3's `list_users()`
+- Parameters become PascalCase: CLI's `--max-items` becomes boto3's `MaxItems=`
 
-### Profiles: Managing Multiple AWS Accounts
+Once you remember these three rules, you can "translate" any CLI command into boto3 code.
 
-In real-world scenarios, you often work with multiple AWS accounts:
+### Session: Telling AWS "Who I Am"
 
-- Personal account for learning
-- Company development account
-- Company production account
-- Client accounts
+Before using boto3, you need to create a `Session` object. Session manages your identity: who you are (credentials) and which region you're connecting to.
 
-**Profiles** let you switch between different sets of credentials. Without profiles, you might accidentally run a command on the wrong account — imagine deleting production data when you thought you were cleaning up a test environment.
+```python
+import boto3
 
-**Strong recommendation:** Always use named profiles instead of `default`. This forces you to explicitly specify which account you're using, preventing costly mistakes.
+# Method 1: Use default config (reads environment variables or default profile)
+session = boto3.Session()
+
+# Method 2: Use a specific named profile (recommended!)
+session = boto3.Session(profile_name='yourname_admin')
+
+# Method 3: Specify both profile and region
+session = boto3.Session(
+    profile_name='yourname_admin',
+    region_name='us-east-1'
+)
+```
+
+Remember configuring a named profile in the CLI tutorial? That profile is saved in the `~/.aws/credentials` file. In boto3, you use the `profile_name` parameter to tell Session which profile to use.
+
+This corresponds exactly to CLI's `--profile` parameter:
+
+```bash
+# Using named profile in CLI
+aws iam list-users --profile yourname_admin
+```
+
+```python
+# Using named profile in boto3
+session = boto3.Session(profile_name='yourname_admin')
+```
+
+### Client: Executing Specific Operations
+
+Session only establishes identity; executing operations requires a Client. You create a Client from Session, specifying which service to use:
+
+```python
+# Create client for IAM service
+iam_client = session.client('iam')
+
+# Create client for S3 service
+s3_client = session.client('s3')
+
+# Create client for EC2 service
+ec2_client = session.client('ec2')
+```
+
+With a Client, you can call various actions for that service:
+
+```python
+# Call IAM's list_users action
+response = iam_client.list_users()
+```
+
+boto3's return value is a Python dictionary, with the same structure as CLI's JSON output. You need to extract the part you need from the dictionary:
+
+```python
+response = iam_client.list_users()
+# response structure looks like:
+# {
+#     'Users': [
+#         {'UserName': 'alice', 'UserId': '...', 'Arn': '...'},
+#         {'UserName': 'bob', 'UserId': '...', 'Arn': '...'},
+#     ],
+#     'IsTruncated': False,
+#     ...
+# }
+
+# Extract the Users list you need
+users = response['Users']
+```
+
+### How to Find boto3 Documentation
+
+The ability to find documentation yourself is crucial. Rather than memorizing every API's usage, remember where to find them.
+
+boto3's official documentation is at: https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/index.html
+
+This page lists all AWS services. There's a search box on the left where you can search service names (like "iam", "s3", "ec2").
+
+When you enter a service's page (like IAM), you'll see all methods (actions) this service supports. Click on a method to see:
+
+1. **Request Syntax** — how to call this method
+2. **Parameters** — what parameters you can pass
+3. **Response Syntax** — what the return value structure looks like
+4. **Examples** — sometimes has sample code
+
+For example, if you want to know how to use `list_users()`, visit:
+https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam/client/list_users.html
+
+This page tells you everything you need to know.
 
 ---
 
 ## Exercises
 
-### Exercise 1: Install AWS CLI via mise
+### Exercise 1: Familiarize Yourself with the Project Structure
 
-**Goal:** Ensure AWS CLI is installed and ready to use.
+Before writing code, spend a few minutes understanding the project's file structure.
 
-**What to do:**
+Open `learn_aws_cli_and_api_basic/boto3_iam_basics.py`. You'll see three function "skeletons", each with detailed comments telling you what to do. Your task is to implement these functions.
 
-1. Open the `mise.toml` file in this project and notice the `aws = "latest"` line — this means AWS CLI is already configured as a project tool
-2. If this is your first time cloning this repo, run:
-   ```bash
-   mise install
-   ```
-3. Verify the installation:
-   ```bash
-   aws --version
-   ```
+Then open `tests/test_boto3_iam_basics.py`. This is the test file that verifies your implementation.
 
-**What you'll notice:**
+**Important:** At the top of the test file, you'll see two variables that need to be configured:
 
-You should see output like `aws-cli/2.x.x Python/3.x.x ...`. The exact version doesn't matter — what matters is that the command runs successfully.
+```python
+YOUR_IAM_USER_NAME = "your_user_name_here"  # <-- Change this!
+AWS_PROFILE = None  # <-- Change this if using named profile!
+```
 
-> **Key insight:** mise manages tool versions per-project. When you enter this directory, mise automatically activates the correct AWS CLI version.
+You need to:
+1. Change `YOUR_IAM_USER_NAME` to your own IAM user name (the one you used in the CLI tutorial)
+2. If you're using a named profile (you removed the default profile in the CLI tutorial), change `AWS_PROFILE` to your profile name, e.g., `AWS_PROFILE = "yourname_admin"`
 
----
+If you don't change these values, some tests will be skipped or fail.
 
-### Exercise 2: Configure AWS Credentials
+### Exercise 2: Implement the list_iam_users Function
 
-**Goal:** Set up your AWS credentials and config files.
+Now let's write code. Open `boto3_iam_basics.py` and find the `list_iam_users` function.
 
-**Understanding the Home Directory:**
+This function's goal is to replicate `aws iam list-users`. Following the hints in the comments, you need to:
 
-Before we start, let's clarify where these files live:
+1. Create an IAM client from the passed Session
+2. Call the client's `list_users()` method
+3. Extract and return the `'Users'` list from the response dictionary
 
-- `~` (tilde) is a shortcut that means "my home directory"
-- `$HOME` is an environment variable that points to the same location
-- On Mac/Linux: typically `/Users/yourname` or `/home/yourname`
-- In GitHub Codespace: `/home/codespace`
+The complete implementation should look like this:
 
-So `~/.aws/config` means "a file called `config` inside a folder called `.aws` inside my home directory."
+```python
+def list_iam_users(boto_ses: boto3.Session) -> list:
+    client = boto_ses.client('iam')
+    response = client.list_users()
+    return response['Users']
+```
 
-**What to do:**
+Just three lines of code. After writing it, run the test to verify:
 
-1. Retrieve your Access Key ID and Secret Access Key from LastPass
+```bash
+pytest tests/test_boto3_iam_basics.py::TestListIamUsers -v
+```
 
-2. Read the official documentation to understand what we're configuring:
-   - [CLI Configuration Basics](https://docs.aws.amazon.com/cli/v1/userguide/cli-chap-configure.html)
-   - [Configuration Files](https://docs.aws.amazon.com/cli/v1/userguide/cli-configure-files.html)
+If you haven't modified `YOUR_IAM_USER_NAME` yet, one test will be skipped — that's normal.
 
-3. Create the `.aws` directory if it doesn't exist:
-   ```bash
-   mkdir -p ~/.aws
-   ```
+### Exercise 3: Implement the get_iam_user Function
 
-4. Create and edit `~/.aws/config`. Here are several ways to do this:
+This function corresponds to `aws iam get-user --user-name NAME`. Note that CLI's `--user-name` parameter becomes `UserName` in boto3 (PascalCase).
 
-   **Option A: Using nano (simplest for beginners)**
-   ```bash
-   nano ~/.aws/config
-   ```
-   Type the content below, then press `Ctrl+O` to save and `Ctrl+X` to exit.
+```python
+def get_iam_user(boto_ses: boto3.Session, user_name: str) -> dict:
+    client = boto_ses.client('iam')
+    response = client.get_user(UserName=user_name)
+    return response['User']
+```
 
-   **Option B: Using VS Code (in GitHub Codespace or locally)**
-   ```bash
-   code ~/.aws/config
-   ```
-   This opens the file in VS Code where you can edit and save normally.
+Note that we return `response['User']` (singular), not `response['Users']` (plural), because this API only returns one user's information.
 
-   **Option C: Using vim**
-   ```bash
-   vim ~/.aws/config
-   ```
-   Press `i` to enter insert mode, type content, press `Esc`, then type `:wq` to save and quit.
+### Exercise 4: Implement the list_user_policies Function
 
-   **Content for `~/.aws/config`:**
-   ```
-   [default]
-   region = us-east-1
-   output = json
-   ```
+This function corresponds to `aws iam list-attached-user-policies --user-name NAME`.
 
-5. Create and edit `~/.aws/credentials` using the same method:
-   ```bash
-   nano ~/.aws/credentials
-   ```
+Note that CLI's action name `list-attached-user-policies` becomes `list_attached_user_policies` in boto3 (hyphens become underscores).
 
-   **Content for `~/.aws/credentials`:**
-   ```
-   [default]
-   aws_access_key_id = YOUR_ACCESS_KEY_HERE
-   aws_secret_access_key = YOUR_SECRET_KEY_HERE
-   ```
-   Replace `YOUR_ACCESS_KEY_HERE` and `YOUR_SECRET_KEY_HERE` with your actual keys from LastPass.
+```python
+def list_user_policies(boto_ses: boto3.Session, user_name: str) -> list:
+    client = boto_ses.client('iam')
+    response = client.list_attached_user_policies(UserName=user_name)
+    return response['AttachedPolicies']
+```
 
-6. Verify your configuration works:
-   ```bash
-   aws iam list-users
-   ```
+### Exercise 5: Run the Complete Test Suite
 
-**What you'll notice:**
+After implementing all three functions, it's time to run the complete tests.
 
-You should see a JSON response listing the IAM users in your account. You'll see at least one user — the one you created in the previous lesson.
+First, make sure you've configured the two variables in `tests/test_boto3_iam_basics.py`:
+- `YOUR_IAM_USER_NAME` — your IAM user name
+- `AWS_PROFILE` — your named profile name (if you removed the default profile)
 
-> **Key insight:** AWS CLI stores credentials separately from configuration. `credentials` holds sensitive keys (never commit these to git!), `config` holds preferences like region and output format. The `.aws` folder starts with a dot, making it a "hidden" folder — use `ls -la ~` to see it.
+Then run the tests:
 
----
+```bash
+mise run test
+```
 
-### Exercise 3: Explore IAM Commands
+If everything goes well, you should see output like this:
 
-**Goal:** Practice using AWS CLI and understand the output.
+```
+tests/test_boto3_iam_basics.py::TestListIamUsers::test_returns_list PASSED
+tests/test_boto3_iam_basics.py::TestListIamUsers::test_list_not_empty PASSED
+tests/test_boto3_iam_basics.py::TestListIamUsers::test_your_user_exists PASSED
+tests/test_boto3_iam_basics.py::TestGetIamUser::test_returns_dict PASSED
+tests/test_boto3_iam_basics.py::TestGetIamUser::test_user_has_correct_name PASSED
+tests/test_boto3_iam_basics.py::TestListUserPolicies::test_returns_list PASSED
+tests/test_boto3_iam_basics.py::TestListUserPolicies::test_admin_has_policies PASSED
+```
 
-**What to do:**
+Congratulations! You've successfully replicated all CLI tutorial operations using boto3.
 
-1. List all IAM users in your account:
-   ```bash
-   aws iam list-users
-   ```
+### Exercise 6: Find Documentation Independently
 
-2. Get detailed information about a specific user (replace `YOUR_USERNAME` with an actual username from the list):
-   ```bash
-   aws iam get-user --user-name YOUR_USERNAME
-   ```
+This exercise helps you practice finding documentation independently.
 
-**What you'll notice:**
-
-The `list-users` command returns an array of users with basic info. The `get-user` command returns detailed information about a single user, including creation date and ARN (Amazon Resource Name).
-
-> **Key insight:** Most AWS services follow a `list-*` / `get-*` / `create-*` / `delete-*` pattern. Once you learn this pattern, you can guess commands for any service.
-
----
-
-### Exercise 4: Learn to Find Documentation
-
-**Goal:** Develop the skill to find any AWS CLI command yourself.
-
-This is more important than memorizing commands. Knowing how to find information is more valuable than the information itself.
-
-**What to do:**
-
-1. Bookmark the AWS CLI main documentation:
-   - [AWS CLI User Guide](https://docs.aws.amazon.com/cli/latest/userguide/cli-chap-welcome.html)
-
-2. Bookmark the command reference index (all services):
-   - [AWS CLI Command Reference](https://docs.aws.amazon.com/cli/latest/reference/)
-
-3. Explore the IAM service reference:
-   - [IAM Commands](https://docs.aws.amazon.com/cli/latest/reference/iam/)
-
-4. Look at a specific command's documentation:
-   - [list-users Command](https://docs.aws.amazon.com/cli/latest/reference/iam/list-users.html)
-
-**What you'll notice:**
-
-Each command page shows:
-- Description of what it does
-- Synopsis (how to call it)
-- Options (all available parameters)
-- Examples
-- Output structure
-
-> **Key insight:** You don't need to memorize commands. You need to know where to look. For quick answers, ask AI: "I want to use AWS CLI to [do something]. What service, action, and parameters do I need?"
-
----
-
-### Exercise 5: Practice Finding Commands (Challenge)
-
-**Goal:** Apply your documentation skills to solve a real problem.
-
-In a previous lesson, you attached a policy to your IAM user. Now figure out:
-
-**Challenge:** What AWS CLI command would you use to see which policies are attached to your IAM user?
+**Task:** Find out how to use boto3 to list all S3 buckets.
 
 **Hints:**
-- Think about the three-layer structure: service / action / parameter
-- The service is `iam`
-- What action would list policies for a user?
-- What parameter would specify which user?
+1. Open the boto3 documentation homepage: https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/index.html
+2. Search for "s3" in the left sidebar
+3. Enter the S3 service page and find the `list_buckets` method
 
-**How to approach this:**
+Once found, verify in Python REPL:
 
-1. Search the IAM command reference, or
-2. Ask AI: "I want to use AWS CLI to list the policies attached to an IAM user. What command do I need?"
+```python
+>>> import boto3
+>>> session = boto3.Session(profile_name='yourname_admin')
+>>> s3_client = session.client('s3')
+>>> response = s3_client.list_buckets()
+>>> print(response['Buckets'])
+```
 
-**Do not look for the answer.** The goal is to practice finding it yourself. When you find it, run the command to verify it works.
-
-> **Key insight:** This is how real cloud engineers work. They don't memorize every command — they know how to find what they need quickly.
-
----
-
-### Exercise 6: Switch to Named Profile
-
-**Goal:** Configure a named profile and understand why this matters.
-
-**What to do:**
-
-1. Read about profiles in the documentation:
-   - [Named Profiles](https://docs.aws.amazon.com/cli/v1/userguide/cli-configure-files.html#cli-configure-files-format-profile)
-
-2. Edit `~/.aws/config` to use a named profile (replace `yourname` with your actual name):
-   ```
-   [profile yourname_admin]
-   region = us-east-1
-   output = json
-   ```
-
-3. Edit `~/.aws/credentials` similarly:
-   ```
-   [yourname_admin]
-   aws_access_key_id = YOUR_ACCESS_KEY_HERE
-   aws_secret_access_key = YOUR_SECRET_KEY_HERE
-   ```
-
-4. Remove or comment out the `[default]` sections in both files
-
-5. Test your named profile:
-   ```bash
-   aws iam list-users --profile yourname_admin
-   ```
-
-**What you'll notice:**
-
-Without the `--profile` flag, commands will fail because there's no default profile. This is intentional — it forces you to be explicit about which account you're using.
-
-> **Key insight:** Named profiles prevent accidents. In professional environments, accidentally running commands against the wrong account can cause serious damage. Always be explicit.
+The significance of this exercise is: finding S3 methods follows **exactly the same process** as finding IAM methods. Once you learn this process, you can find any API from any of AWS's 430+ services.
 
 ---
 
 ## Reflection: What Did We Learn?
 
-In this exercise, we covered:
+Let's review the core content of this tutorial:
 
-- **APIs as the interface to cloud resources** — The programmatic way to control infrastructure you can't physically touch
+**About SDK:** CLI is for humans, SDK is for programs. When you need automation, need to chain multiple API calls together, or need to handle AWS operations in code, SDK is essential.
 
-- **AWS CLI as a universal tool** — Language-agnostic, scriptable, and transferable across environments
+**About boto3:** boto3 is essentially the Python version of AWS CLI. They call the same APIs, just with different syntax. CLI's hyphens become underscores in boto3, parameter names become PascalCase.
 
-- **The three-layer hierarchy** — Every command is `aws <service> <action> [--parameters]`
+**About Session and Client:** Session manages your identity (who's calling, which region), Client executes specific operations. Use `profile_name` when creating Session to specify which credentials to use.
 
-- **Documentation skills** — Knowing where to find information is more valuable than memorizing commands
+**About finding documentation:** Knowing where to find information is more important than memorizing all APIs. Official documentation is the most authoritative source.
 
-- **Named profiles for safety** — Explicitly specifying accounts prevents costly mistakes
+The most important takeaway is: **mastering the service → action → parameter structure gives you the key to AWS's 30,000+ APIs.** For any future AWS requirement, your approach should be:
 
-The most important takeaway: **You don't need to memorize AWS commands.** You need to understand the service/action/parameter structure and know how to find documentation. With those two skills, you can figure out any AWS operation in minutes.
+1. Which service is this about?
+2. What action do I need? (Search in docs)
+3. What parameters does this action need? What does it return?
+4. Write code to call it
+
+This is learning by "teaching to fish" rather than "giving fish."
 
 ---
 
 ## Mentor's Note
 
-**Why this exercise matters:**
+I've seen many people learn boto3 like this: encounter a need → Google search → copy-paste some code → if it works, done. The problem with this approach is that you're always "reactive" — every time you face a new need, you have to search from scratch, and the code you find may not fit your scenario.
 
-I've seen many learners try to memorize AWS commands or rely entirely on copy-pasting from tutorials. Both approaches fail in real-world situations. Commands change, tutorials become outdated, and you'll face unique problems that no tutorial covers.
+I hope this tutorial helps you build a "proactive" learning approach: understand the underlying structure, know where to find documentation, then assemble your own solutions.
 
-What separates effective cloud engineers from struggling ones is not the number of commands they've memorized — it's their ability to quickly find and apply information. The three-layer mental model (service/action/parameter) gives you a framework to understand ANY AWS command, even ones you've never seen before.
+With this foundation, learning any new AWS operation becomes very fast. You're not "learning 30,000 APIs" — you're "understanding 30,000 APIs with the same framework."
 
-**Key insights:**
+A few practical tips:
 
-- Start with CLI before SDKs. The concepts transfer directly, and CLI is easier to experiment with
-- Named profiles aren't just a best practice — they're essential protection against mistakes that could cost your company thousands of dollars
-- When you're stuck, your first instinct should be "where can I find this?" not "what's the command?" The second question becomes easy once you answer the first
+**CLI first, then SDK.** If you're unfamiliar with an AWS operation, try it in CLI first. CLI feedback is more direct, debugging is easier. Once you confirm the CLI command works, "translate" it to boto3 code.
 
-**Next steps:**
+**Use Python REPL.** Not sure what an API returns? Open Python, import boto3, call it directly to see. More intuitive than reading docs.
 
-Once you're comfortable with basic IAM commands, try exploring other services:
-- `aws s3 ls` — List S3 buckets
-- `aws ec2 describe-instances` — List EC2 instances
+**Pass Session as a function parameter.** This is called "dependency injection" — it makes your code more flexible and easier to test. It's a good programming habit.
+
+Next, try other services:
+
+```python
+# EC2 - list all instances
+ec2 = session.client('ec2')
+ec2.describe_instances()
+
+# Lambda - list all functions
+lambda_client = session.client('lambda')
+lambda_client.list_functions()
+```
 
 Same pattern, different services. That's the power of understanding the structure.
 
@@ -377,32 +381,37 @@ Same pattern, different services. That's the power of understanding the structur
 
 ## Quick Reference
 
-**Configuration files:**
-- `~/.aws/config` — Region, output format, profile settings
-- `~/.aws/credentials` — Access keys (keep these secret!)
+**Creating Session and Client:**
+```python
+import boto3
 
-**Basic commands:**
-```bash
-aws --version                              # Check CLI version
-aws iam list-users                         # List IAM users
-aws iam get-user --user-name NAME          # Get user details
-aws iam list-users --profile PROFILE_NAME  # Use specific profile
+session = boto3.Session(profile_name='yourname_admin')
+iam = session.client('iam')
+s3 = session.client('s3')
+ec2 = session.client('ec2')
 ```
 
-**Documentation links:**
-- [AWS CLI User Guide](https://docs.aws.amazon.com/cli/latest/userguide/cli-chap-welcome.html)
-- [Command Reference (all services)](https://docs.aws.amazon.com/cli/latest/reference/)
-- [IAM Commands](https://docs.aws.amazon.com/cli/latest/reference/iam/)
+**CLI to boto3 Conversion:**
+```
+aws iam list-users                  →  iam.list_users()
+aws iam get-user --user-name alice  →  iam.get_user(UserName='alice')
+aws iam list-attached-user-policies →  iam.list_attached_user_policies(...)
+```
 
-**Key files in this project:**
-- `mise.toml` — Defines AWS CLI as a project tool
+**Documentation Links:**
+- [boto3 All Services Index](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/index.html)
+- [IAM Client Documentation](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/iam.html)
+
+**Project Files:**
+- `learn_aws_cli_and_api_basic/boto3_iam_basics.py` — Code you need to implement
+- `tests/test_boto3_iam_basics.py` — Test file (remember to change `YOUR_IAM_USER_NAME`)
 
 ---
 
 ## Reference Implementation
 
-This exercise focuses on configuration rather than code. Your success is measured by:
+Success in this exercise is measured by:
 
-1. Running `aws iam list-users --profile yourname_admin` successfully
-2. Having no `[default]` section in your credentials file
-3. Being able to explain the service/action/parameter structure
+1. `mise run test` — all tests pass
+2. You can explain how CLI commands convert to boto3 calls
+3. You can independently find any API you need in boto3 documentation

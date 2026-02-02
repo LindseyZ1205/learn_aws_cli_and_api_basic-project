@@ -1,34 +1,35 @@
-# Learn AWS Basic - Configure AWS CLI
+# Learn AWS Basic - Using boto3 for IAM Operations
 
 ## Objective
 
-Set up AWS CLI on your machine and learn the fundamental structure of AWS commands. By the end, you'll be able to run AWS CLI commands and know how to find documentation for any AWS service.
+Learn to use Python SDK (boto3) to perform the same IAM operations you did with AWS CLI. By the end, you'll understand how to translate CLI commands to boto3 code and know how to find documentation for any AWS API.
 
-Read the tutorial: [Configure AWS CLI](https://github.com/easyscale-academy/learn_aws_cli_and_api_basic-project/tree/01-configure-aws-cli)
+Read the tutorial: [Using boto3 for IAM Operations](https://github.com/easyscale-academy/learn_aws_cli_and_api_basic-project/tree/02-boto3-basics/)
 
 > **Note:** If you cannot access the tutorial link, ask your instructor to grant you access to the teaching repository.
 
 ## Actionable Items
 
-1. Install AWS CLI via mise (`mise install`)
-2. Configure `~/.aws/credentials` and `~/.aws/config` with your AWS keys
-3. Run `aws iam list-users` to verify your setup works
-4. Find the AWS CLI command to list policies attached to your IAM user (without looking at the answer)
-5. Convert your configuration from `[default]` profile to a named profile (e.g., `yourname_admin`)
-6. Verify the named profile works: `aws iam list-users --profile yourname_admin`
+1. Read the tutorial to understand SDK concepts and the CLI-to-boto3 conversion rules
+2. Open `tests/test_boto3_iam_basics.py` and change `YOUR_IAM_USER_NAME` to your actual IAM user name
+3. Implement `list_iam_users()` in `boto3_iam_basics.py`
+4. Implement `get_iam_user()` in `boto3_iam_basics.py`
+5. Implement `list_user_policies()` in `boto3_iam_basics.py`
+6. Run `mise run test` to verify all tests pass
+7. Practice finding an API in boto3 documentation (e.g., how to list S3 buckets)
 
 **Estimated time:** 30-45 minutes
 
 ## Checklist
 
-- [ ] **AWS CLI installed** - Running `aws --version` shows version info
-- [ ] **Credentials configured** - `~/.aws/credentials` file exists with your keys
-- [ ] **Config file set up** - `~/.aws/config` file exists with region and output format
-- [ ] **Basic command works** - `aws iam list-users` returns JSON with your IAM users
-- [ ] **Found policy command** - You can explain how to list policies for a user (service/action/parameter)
-- [ ] **Named profile configured** - No `[default]` section in credentials file
-- [ ] **Named profile works** - `aws iam list-users --profile yourname_admin` succeeds
-- [ ] **Understand the structure** - You can explain the service/action/parameter hierarchy
+- [ ] **Tutorial read** - You understand what SDK is and why it's needed
+- [ ] **Test file configured** - Changed `YOUR_IAM_USER_NAME` in the test file
+- [ ] **list_iam_users implemented** - Function returns a list of IAM users
+- [ ] **get_iam_user implemented** - Function returns a dict with user details
+- [ ] **list_user_policies implemented** - Function returns a list of attached policies
+- [ ] **All tests pass** - `mise run test` shows all tests passed
+- [ ] **Can find documentation** - You know how to find any boto3 API in official docs
+- [ ] **Understand conversion rules** - You can explain how CLI commands map to boto3 calls
 
 ## Submission & Verification
 
@@ -38,14 +39,15 @@ When you're done, run `/teach-check` to verify your work against the checklist. 
 
 > **For instructors and /teach-check assistant** — Students may skip this section.
 
-- **AWS CLI functional:** Student can run `aws --version` and get output
-- **Authentication working:** `aws iam list-users --profile <name>` returns valid JSON response (not an error)
-- **No default profile:** Check that `~/.aws/credentials` does NOT contain a `[default]` section
-- **Named profile exists:** Check that `~/.aws/credentials` contains a section like `[name_admin]`
-- **Policy command knowledge:** Student should be able to answer: "What command lists policies attached to a user?"
-  - Expected answer structure: `aws iam list-attached-user-policies --user-name <username>` or `aws iam list-user-policies --user-name <username>`
-  - Key check: Student identifies `iam` as service, knows an action like `list-attached-user-policies` or `list-user-policies`, and knows `--user-name` as the parameter
-- **Conceptual understanding:** Ask student to break down a command like `aws s3 ls --profile myprofile` into service/action/parameter
-  - Service: `s3`
-  - Action: `ls`
-  - Parameter: `--profile myprofile`
+- **Tests pass:** Run `mise run test` (or `pytest tests/test_boto3_iam_basics.py -v`) and verify all 7 tests pass
+- **Code implementation:** Check that `boto3_iam_basics.py` has actual implementations (not just `pass`)
+- **Test configuration:** Verify that `YOUR_IAM_USER_NAME` in the test file has been changed from `"your_user_name_here"` to an actual username
+- **Conversion understanding:** Ask student to convert this CLI command to boto3:
+  - `aws s3 list-buckets`
+  - Expected: `s3_client = session.client('s3')` then `s3_client.list_buckets()`
+- **Documentation skill:** Ask student how they would find the boto3 method for `aws ec2 describe-instances`
+  - Expected: Go to boto3 docs → search "ec2" → find `describe_instances()` method
+- **Conceptual understanding:** Ask student to explain:
+  - What is Session? (manages identity/credentials)
+  - What is Client? (executes operations for a specific service)
+  - Why use `profile_name`? (to specify which AWS credentials to use)
