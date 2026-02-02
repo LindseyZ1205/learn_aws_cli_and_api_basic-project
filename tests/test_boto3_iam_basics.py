@@ -87,8 +87,7 @@ class TestListIamUsers:
         This test verifies that YOUR_IAM_USER_NAME exists in the returned list.
         If this test fails, check that you've set YOUR_IAM_USER_NAME correctly.
         """
-        if YOUR_IAM_USER_NAME == "your_user_name_here":
-            pytest.skip("Please change YOUR_IAM_USER_NAME to your IAM user name first")
+        assert YOUR_IAM_USER_NAME != "your_user_name_here", "Please change YOUR_IAM_USER_NAME to your IAM user name first"
 
         users = list_iam_users(boto_ses)
         user_names = [user["UserName"] for user in users]
@@ -107,8 +106,7 @@ class TestGetIamUser:
 
         Uses your IAM user name for testing.
         """
-        if YOUR_IAM_USER_NAME == "your_user_name_here":
-            pytest.skip("Please change YOUR_IAM_USER_NAME to your IAM user name first")
+        assert YOUR_IAM_USER_NAME != "your_user_name_here", "Please change YOUR_IAM_USER_NAME to your IAM user name first"
 
         user = get_iam_user(boto_ses, YOUR_IAM_USER_NAME)
         assert isinstance(user, dict), "get_iam_user should return a dict"
@@ -119,8 +117,7 @@ class TestGetIamUser:
 
         Verifies the API response structure is correct.
         """
-        if YOUR_IAM_USER_NAME == "your_user_name_here":
-            pytest.skip("Please change YOUR_IAM_USER_NAME to your IAM user name first")
+        assert YOUR_IAM_USER_NAME != "your_user_name_here", "Please change YOUR_IAM_USER_NAME to your IAM user name first"
 
         user = get_iam_user(boto_ses, YOUR_IAM_USER_NAME)
         assert user["UserName"] == YOUR_IAM_USER_NAME, (
@@ -136,8 +133,7 @@ class TestListUserPolicies:
         """
         Test 1: Function should return a list
         """
-        if YOUR_IAM_USER_NAME == "your_user_name_here":
-            pytest.skip("Please change YOUR_IAM_USER_NAME to your IAM user name first")
+        assert YOUR_IAM_USER_NAME != "your_user_name_here", "Please change YOUR_IAM_USER_NAME to your IAM user name first"
 
         policies = list_user_policies(boto_ses, YOUR_IAM_USER_NAME)
         assert isinstance(policies, list), "list_user_policies should return a list"
@@ -150,8 +146,7 @@ class TestListUserPolicies:
         policy to your IAM user. If this test fails, your user might not have
         any managed policies attached.
         """
-        if YOUR_IAM_USER_NAME == "your_user_name_here":
-            pytest.skip("Please change YOUR_IAM_USER_NAME to your IAM user name first")
+        assert YOUR_IAM_USER_NAME != "your_user_name_here", "Please change YOUR_IAM_USER_NAME to your IAM user name first"
 
         policies = list_user_policies(boto_ses, YOUR_IAM_USER_NAME)
         # Note: This assertion assumes your user has attached policies
