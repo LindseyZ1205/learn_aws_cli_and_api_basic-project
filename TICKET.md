@@ -6,6 +6,8 @@ Set up AWS CLI on your machine and learn the fundamental structure of AWS comman
 
 Read the tutorial: [Configure AWS CLI](https://github.com/easyscale-academy/learn_aws_cli_and_api_basic-project/tree/01-configure-aws-cli)
 
+> **Note:** If you cannot access the tutorial link, ask your instructor to grant you access to the teaching repository.
+
 ## Actionable Items
 
 1. Install AWS CLI via mise (`mise install`)
