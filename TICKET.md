@@ -1,4 +1,4 @@
-# Learn AWS CLI and API Basic 05 - Using boto3 for IAM Operations
+# Using boto3 for IAM Operations
 
 ## Objective
 
