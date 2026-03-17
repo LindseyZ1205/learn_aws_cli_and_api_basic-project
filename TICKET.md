@@ -1,4 +1,4 @@
-# Learn AWS CLI and API Basic 04 - Configure AWS CLI
+# Configure AWS CLI
 
 ## Objective
 
